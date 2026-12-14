@@ -29,18 +29,21 @@ Both KEV entries are flagged **Forensic triage required per BOD 26-04**, so fede
 
 ## Identify
 
-The agents have already reported installed packages. One inventory filter asks the whole inventory a question.
+The agents have already reported their installed packages and their vulnerabilities. One inventory filter asks the whole estate a question, and the answer is the list you hand to the patch team.
+
+Start at **Investigate > Vulnerabilities**, scoped to the Windows estate, and search both ids. The Workloads and Packages tabs give you the affected hosts and the package tied to each row. Then save those as filters under **Organize > Inventory Filters**:
 
 ```text
-Package Info contains IIS
-Package Info = <exact .NET Framework name#version from a Packages tab>
 CVE = CVE-2026-142748
 CVE = CVE-2026-105519
+Package Info contains IIS
 ```
 
-**Your CVE feed may not list these yet.** That is a timing problem, not a reason to wait. The vulnerability database refreshes every 24 hours, and an empty CVE list means *not mapped today*, not *safe*. Package and label filters work the moment the agent reports, so containment does not queue behind the feed.
+Leave **Restrict query to ownership scope** unchecked when IIS sits in more than one scope.
 
-One consequence worth planning for: a CVE filter drains itself as hosts patch and fall out, which is your lift signal. A package filter does not, because `.NET Framework` is still installed afterwards at a higher version. Either pin the filter to the vulnerable `name#version` strings so it drains, or verify exit with the `System.Web.dll` version check and lift manually in a change window.
+A CVE filter is the right instrument here because it maintains itself in both directions. A newly discovered host joins it. A patched host leaves it once the vulnerability data refreshes, every 24 hours. That means the same filter that scopes your containment policy also tells you when to remove it, without anyone maintaining a spreadsheet of hostnames.
+
+Keep the package filter alongside it. It catches IIS hosts worth reviewing regardless of what any single CVE row says, and it is the filter you want when you are asking "where is IIS" rather than "what is unpatched."
 
 Then ask whether those hosts are reachable from anywhere they should not be: **Investigate > Traffic**, provider set to the IIS filter, looking for internet or unknown clients on 80/443 and for the extra listen ports IIS estates collect (8080, 8443, 8172, Exchange, SharePoint, WSUS, RD Web, Citrix).
 
@@ -66,12 +69,15 @@ An allowed front door still carries the exploit. Secure Workload enforcement is 
 
 ---
 
-## Remedy and verify
+## Fix and remediate
 
-1. Both updates, then a full reboot.
-2. On exposed IIS, **rotate ASP.NET machine keys after the hunt**, then restart. Patching does not evict an attacker who already took the keys. If you found a webshell or a `w3wp` child, Talos says rebuild rather than rotate.
-3. Confirm the `System.Web.dll` file version and the KB on the host.
-4. Wait for the package and CVE refresh, confirm the host leaves the filters, then lift the containment policies in a change window.
+1. **Both updates, then a full reboot.** The 8 December .NET Framework update and the 10 December Windows out-of-band cumulative. Recycling app pools or restarting IIS leaves the vulnerable DLLs loaded.
+2. **Hunt before you call the host clean** — see below. Patching an already-compromised server closes the door with the attacker inside.
+3. **On exposed IIS, rotate ASP.NET machine keys after the hunt**, then restart. Patching does not evict an attacker who already took the keys. If you found a webshell or a `w3wp` child, Talos says rebuild rather than rotate.
+4. **Confirm on the host** — the `System.Web.dll` file version and the KB, plus the last boot time to prove the reboot actually happened.
+5. **Let the filter close the loop.** Once the vulnerability data refreshes, the patched host drops out of the CVE filter on its own. An empty filter is your evidence that the estate is remediated, and your signal to lift P5/P6 and the catch-all in a change window. Keep A1 and A2 if denying malicious IPv4 is standing policy.
+
+`IIS-2012` never empties through a KB. Those hosts leave the filter by being rebuilt or retired.
 
 ### Hunt both, because they leave different evidence
 
