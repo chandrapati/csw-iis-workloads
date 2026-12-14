@@ -1,10 +1,10 @@
 # Contain December 2026 IIS flaws with Secure Workload
 
-Field runbook for this Siwapp-on-AWS Cursor workspace. Not an official Cisco document and not an attestation.
+Operator runbook. Not an official Cisco document and not an attestation. Verify every version, KB and SID against Microsoft, CISA and Talos before you act on it.
 
-Paste the prompts in **section 10** into a chat in this repo. They are written for the CSW tenant this workspace is pointed at (`csw-mcp` and/or `csw-api`). Read-only first. Do not publish policy or enable enforcement unless a later message says `approve medium` or `approve high`.
+Sections 1–9 are the UI path: find the affected hosts, see which are exposed, contain them, patch, hunt, and verify. Section 10 is the same workflow as numbered prompts for an agent with access to a Secure Workload tenant through `csw-mcp` or the `csw-api` skill. Those prompts are read-only until an explicit approval line, and they never publish policy or enable enforcement on their own.
 
-This Terraform lab is **Ubuntu + Elixir Siwapp + HAProxy + PostgreSQL**. It has no IIS. An empty IIS search against the Siwapp VPC is expected. Prompt 1 still runs the same discover-then-segment pattern on the Siwapp tiers so you can rehearse the workflow. Prompts 2 onward hunt Windows IIS / .NET on whatever cluster this workspace can see (a shared demo tenant may have Windows; this VPC will not).
+The worked example in section 5 and prompt 1 uses a three-tier Linux lab — HAProxy, an app tier, and PostgreSQL — as a rehearsal target. It has no IIS, which is the point: you can practise the discover-then-segment pattern end to end before running it against Windows.
 
 Installing both Microsoft updates and rebooting is the complete fix. Segmentation reduces who can open a connection. It does not patch `System.Web.dll` or `iisutil.dll`, and it does not stop an HTTP request that still arrives through an allowed front door.
 
@@ -94,7 +94,9 @@ Do not enable enforce on a production workspace from this page.
 1. **Investigate > Vulnerabilities**. Scope = the Windows estate. CVSS or Cisco Security Risk Score.
 2. Search `CVE-2026-142748` and `CVE-2026-105519`.
 3. Workloads tab and Packages tab. Download CSV for the patch list.
-4. If either id is missing, keep the package filter. Feed refresh is every 24 hours from NIST, Microsoft, Oracle, and Cisco Vulnerability Management.
+4. Save each id as an inventory filter in step 3. The CVE filter maintains itself in both directions: a newly discovered host joins it, and a patched host leaves it after the vulnerability refresh. That same filter scopes your containment policy and later tells you when to lift it.
+
+Keep the package filter alongside it. Use the CVE filter for "what is unpatched" and the package filter for "where is IIS." If an id has not landed in this tenant's feed yet, the package filter carries the containment on its own — an empty CVE list means not mapped today, not safe.
 
 ### 3. Create inventory filters
 
@@ -151,7 +153,11 @@ Isolate and rebuild if you find a shell. Do not only patch.
 
 ### 10. Patch, reboot, confirm, lift
 
-Both KBs, full reboot. Host PowerShell in section 8. **On internet-facing or otherwise exposed IIS, rotate ASP.NET machine keys after the hunt, then restart IIS or the host.** Patching does not evict an attacker who already took the keys, and if you found a webshell or a `w3wp` child, Talos says rebuild rather than rotate. Wait for package/CVE refresh (up to 24h). Host leaves both CVE filters. Then lift P5/P6 / catch-all in a change window. Keep A1/A2 if that is standing policy. `IIS-2012` never leaves via a KB.
+Both KBs, full reboot. Host PowerShell in section 8 — file version, KB, and last boot time to prove the reboot happened.
+
+**On internet-facing or otherwise exposed IIS, rotate ASP.NET machine keys after the hunt, then restart IIS or the host.** Patching does not evict an attacker who already took the keys, and if you found a webshell or a `w3wp` child, Talos says rebuild rather than rotate.
+
+Then let the filter close the loop. After the vulnerability refresh the patched host drops out of both CVE filters on its own. An empty filter is your evidence that the estate is remediated and your signal to lift P5/P6 and the catch-all in a change window. Keep A1/A2 if denying malicious IPv4 is standing policy. `IIS-2012` never empties through a KB — those hosts leave by being rebuilt or retired.
 
 ---
 
@@ -191,11 +197,11 @@ P3/P4 must exist before catch-all Deny on domain-joined Windows. Catch-all Deny 
 | ALLOW | IIS IP | App-DB IP | 1433 / TCP | P2 |
 | DENY | IIS IP | an IP in Malicious-IPv4 | 80 / TCP | A2 |
 
-### Siwapp analog (this VPC, dry run)
+### Linux lab analog (dry run)
 
 Map the same ranks onto the invoice app so Prompt 1 has real consumers/providers. This is **not** an IIS policy.
 
-| Sample name | Siwapp stand-in | IPs / ports in this package |
+| Sample name | Lab stand-in | IPs / ports in this package |
 |---|---|---|
 | Approved-Edge | `invoice-app-lb` (HAProxy) | 10.0.1.10 TCP 80, 443 |
 | Web tier | `app1` `app2` `app3` | 10.0.2.30–32 TCP 8080 |
@@ -204,7 +210,7 @@ Map the same ranks onto the invoice app so Prompt 1 has real consumers/providers
 | Approved client | `invoice-client` traffic generator | 10.0.2.40 → 10.0.1.10 :80/:443 |
 | Scope CIDR | VPC | 10.0.0.0/16 |
 
-Allow: client + your laptop CIDR → app-lb 80/443; app-lb → app :8080; app → db-lb :5432; jump → SSH. Deny: other clients to 80/443/8080/5432. Catch-all Deny only after those allows exist, and only in a lab workspace. Confirm the CSW agent still checks in. Flow-log connector notes: [FLOW-LOGS-TROUBLESHOOTING.md](FLOW-LOGS-TROUBLESHOOTING.md).
+Allow: client + your laptop CIDR → app-lb 80/443; app-lb → app :8080; app → db-lb :5432; jump → SSH. Deny: other clients to 80/443/8080/5432. Catch-all Deny only after those allows exist, and only in a lab workspace. Confirm the CSW agent still checks in.
 
 ---
 
@@ -279,9 +285,9 @@ Also check 32-bit `Framework\v4.0.30319` and `v2.0.50727` if those app pools exi
 
 ---
 
-## 10. Prompts to paste in this Siwapp Cursor workspace
+## 10. Prompts for an agent with tenant access
 
-Open a new agent chat **in `chandrapati/Siwapp-on-AWS`**. Paste **one prompt at a time**. Wait for the table before the next. Do not skip Prompt 0.
+Open a new agent chat in a workspace that can reach your Secure Workload tenant. Paste **one prompt at a time**. Wait for the table before the next. Do not skip Prompt 0.
 
 Rules that apply to every prompt unless a later message contains the exact phrase `approve medium <id>` or `approve high <id>`:
 
@@ -297,33 +303,33 @@ Rules that apply to every prompt unless a later message contains the exact phras
 ```text
 Read docs/CSW-IIS-NemesIIS-Runbook.md in this repo (sections 1–2 and 10).
 
-Preflight the CSW connection this Siwapp workspace uses.
+Preflight the CSW connection this workspace uses.
 
 1. Say whether csw-mcp is connected. If not, check CSW_API_URL / CSW_API_KEY / CSW_API_SECRET (print SET/NOT SET only, never the secret).
 2. list_sensors (or GET /openapi/v1/sensors). Table: hostname, IP, platform, agent_type, enable_package_visibility, enable_process_visibility, forensics if present, last check-in, enforcement_status. Count Windows vs Linux.
 3. list_scopes and list_workspaces. Note which workspace is primary / enforcement_enabled.
-4. Identify Siwapp lab hosts if present (invoice-app-lb 10.0.1.10, app 10.0.2.30–32, db 10.0.2.10–12, db-lb 10.0.2.20, client 10.0.2.40).
+4. Identify lab hosts if present (invoice-app-lb 10.0.1.10, app 10.0.2.30–32, db 10.0.2.10–12, db-lb 10.0.2.20, client 10.0.2.40).
 5. Do not create filters or policies.
 
-Return: connection status, agent counts by OS, whether Package Visibility is on for Windows, whether any Siwapp IPs have agents. Stop.
+Return: connection status, agent counts by OS, whether Package Visibility is on for Windows, whether any lab IPs have agents. Stop.
 ```
 
-### Prompt 1 — Dry-run the same pattern on Siwapp (this VPC)
+### Prompt 1 — Dry-run the same pattern on a Linux lab
 
 ```text
-Read docs/CSW-IIS-NemesIIS-Runbook.md section 5 “Siwapp analog”.
+Read docs/CSW-IIS-NemesIIS-Runbook.md section 5 “Linux lab analog”.
 
-This Terraform is Ubuntu Elixir, not IIS. Rehearse Tim Roth’s discover-then-segment on the invoice app.
+This lab is Linux, not IIS. Rehearse Tim Roth’s discover-then-segment on the invoice app.
 
 READ-ONLY.
 
-1. For each Siwapp IP (10.0.1.10, 10.0.2.30–32, 10.0.2.20, 10.0.2.10–12, 10.0.2.40) find the workload / sensor. List packages that look like haproxy, nginx, erlang, elixir, postgresql.
+1. For each lab IP (10.0.1.10, 10.0.2.30–32, 10.0.2.20, 10.0.2.10–12, 10.0.2.40) find the workload / sensor. List packages that look like haproxy, nginx, erlang, elixir, postgresql.
 2. Flow Search last 24h in scope that owns 10.0.0.0/16 (or the root scope if that is all you have):
    - clients → 10.0.1.10 :80 and :443
    - 10.0.1.10 → 10.0.2.30–32 :8080
    - app → 10.0.2.20 or .10–.12 :5432
 3. Propose (do not create) inventory filters and policies mapped from A1–A5 / P1–P6 onto HAProxy / app / Postgres / jump / client. Catch-all Deny only as a lab proposal.
-4. If flows are empty, point at docs/FLOW-LOGS-TROUBLESHOOTING.md and scripts/verify-flow-logs.sh. Do not “fix” Terraform unless I ask.
+4. If flows are empty, say so and check the flow source (agent telemetry or cloud flow-log connector) before proposing policy. Do not change lab infrastructure unless I ask.
 
 Return tables only. Stop. Do not write to CSW.
 ```
@@ -342,7 +348,7 @@ READ-ONLY.
 3. Table: hostname, IP, platform, os_version, package name, version, publisher, whether Server 2012/2012 R2.
 4. Flag 2012 / 2012 R2: no Microsoft NemesIIS fix; isolate or retire.
 
-This Siwapp VPC has no IIS. Zero rows is a valid answer. Do not invent hosts. Do not create a filter. Stop.
+A Linux-only lab has no IIS. Zero rows is a valid answer. Do not invent hosts. Do not create a filter. Stop.
 ```
 
 ### Prompt 3 — Plug the two KEV CVE ids
@@ -391,7 +397,7 @@ Using the live hostnames/IPs/ports from Prompts 2–4, draft:
 3. Quick-analysis 5-tuples with real IPs.
 4. Lab workspace name suggestion (lab-iis-nemesiis). enforcement_enabled must stay false.
 
-Do NOT POST filters, workspaces, or policies. This is a review pack for change-control. If IIS set is empty, draft against the Siwapp analog IPs and label every row “Siwapp dry-run, not IIS.” Stop.
+Do NOT POST filters, workspaces, or policies. This is a review pack for change-control. If IIS set is empty, draft against the lab analog IPs and label every row “lab dry-run, not IIS.” Stop.
 ```
 
 ### Prompt 6 — Quick analysis of the 5-tuples (read-only)
@@ -425,7 +431,7 @@ If there are no Windows hosts, say the tripwire has nobody to watch in this tena
 ```text
 Read docs/CSW-IIS-NemesIIS-Runbook.md and the csw-api skill write-action gate.
 
-I want lab inventory filters for IIS-Web / IIS-NemesIIS-CVE / IIS-PathEq-CVE (and Siwapp analog filters only if Prompt 2 returned zero IIS).
+I want lab inventory filters for IIS-Web / IIS-NemesIIS-CVE / IIS-PathEq-CVE (and lab analog filters only if Prompt 2 returned zero IIS).
 
 1. GET current filters. Show what already exists.
 2. Render the POST bodies. Blast radius: new filters only, no policy, no enforce.
@@ -438,7 +444,7 @@ I want lab inventory filters for IIS-Web / IIS-NemesIIS-CVE / IIS-PathEq-CVE (an
 ```text
 Read docs/CSW-IIS-NemesIIS-Runbook.md section 5.
 
-Lab workspace lab-iis-nemesiis (or lab-siwapp-analog if we are on the invoice app). Primary. enforcement_enabled = false.
+Lab workspace lab-iis-nemesiis (or lab-linux-analog if we are on the invoice app). Primary. enforcement_enabled = false.
 
 1. GET applications. Do not reuse a production workspace.
 2. Show POST bodies for the workspace and policies A1–A5 then P1–P6. Catch-all stays Allow until I say otherwise.
@@ -478,14 +484,12 @@ python3 "$CSW_API" GET /openapi/v1/applications
 python3 "$CSW_API" GET /openapi/v1/workload/{uuid}/packages
 python3 "$CSW_API" GET /openapi/v1/workload/{uuid}/vulnerabilities
 
-# Siwapp VPC inventory
+# lab VPC inventory
 python3 "$CSW_API" POST /openapi/v1/inventory/search \
   '{"filter":{"type":"subnet","field":"ip","value":"10.0.0.0/16"},"dimensions":["ip","hostname","os","enforcement_status","agent_type"],"limit":100}'
 ```
 
 Flow search needs `scopeName` and Unix `t0`/`t1`. Quick analysis: protocol 6 = TCP.
-
-VPC flow logs for this package: `bash scripts/verify-flow-logs.sh` and [FLOW-LOGS-TROUBLESHOOTING.md](FLOW-LOGS-TROUBLESHOOTING.md).
 
 ---
 
@@ -494,5 +498,5 @@ VPC flow logs for this package: `bash scripts/verify-flow-logs.sh` and [FLOW-LOG
 - No live tenant was required to write this file. Prompt 0 is the first live read.
 - Exact IIS `Package Info` strings come from a Packages tab, not from this page.
 - Sample policies were not posted to an API.
-- Do not paste exploit URL paths or decoded webshells into this repo.
-- This workspace’s GitHub App token cannot create `chandrapati/csw-iis-workloads`. This file is the copy that lives in Siwapp-on-AWS.
+- Do not paste exploit URL paths or decoded webshells into this repository.
+- Forensic clause field names were not captured from a live screenshot. Confirm them in Forensic Config before you copy.
