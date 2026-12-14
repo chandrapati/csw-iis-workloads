@@ -23,7 +23,7 @@ NemesIIS affects .NET Framework 3.5 and 4.6.2–4.8.1. Default IIS with no custo
 
 Both KEV entries are flagged **Forensic triage required per BOD 26-04**, so federal and FCEB operators owe a triage step rather than only a patch.
 
-**Install both updates, then fully reboot.** Recycling app pools or restarting IIS leaves the vulnerable DLLs loaded. Nothing in this repository replaces that.
+**Install both updates, then fully reboot.** Microsoft states that restarting IIS or recycling application pools is not sufficient, and that a reboot is required. Both updates can be installed before a single reboot. Nothing in this repository replaces that.
 
 ---
 
@@ -71,7 +71,7 @@ An allowed front door still carries the exploit. Secure Workload enforcement is 
 
 ## Fix and remediate
 
-1. **Both updates, then a full reboot.** The 8 December .NET Framework update and the 10 December Windows out-of-band cumulative. Recycling app pools or restarting IIS leaves the vulnerable DLLs loaded.
+1. **Both updates, then a full reboot.** The 8 December .NET Framework update and the 10 December Windows out-of-band cumulative. Microsoft states that restarting IIS or recycling application pools is not sufficient, and that a reboot is required. Both updates can be installed before a single reboot.
 2. **Hunt before you call the host clean** — see below. Patching an already-compromised server closes the door with the attacker inside.
 3. **On exposed IIS, rotate ASP.NET machine keys after the hunt**, then restart. Patching does not evict an attacker who already took the keys. If you found a webshell or a `w3wp` child, Talos says rebuild rather than rotate.
 4. **Confirm on the host** — the `System.Web.dll` file version and the KB, plus the last boot time to prove the reboot actually happened.
@@ -81,7 +81,7 @@ An allowed front door still carries the exploit. Secure Workload enforcement is 
 
 ### Hunt both, because they leave different evidence
 
-**NemesIIS** is visible host-side: `w3wp.exe` spawning `vbc.exe`, `cmd.exe`, `powershell.exe`, `csc.exe`, and `App_Web_*.dll` loads. A Secure Workload forensic rule can watch for exactly that.
+**NemesIIS** is visible host-side. Microsoft's guidance is to look for three activities close together inside the same `w3wp.exe` process: a burst of `vbc.exe` executions, an `App_Web_default.aspx.*.dll` load, and a suspicious child process. Treat the compiler burst as the earliest signal rather than the only one, and watch `cmd.exe`, `powershell.exe` and `csc.exe` children too. On an estate that hosts only C# applications, the VB compiler running under an IIS worker is itself worth a look. A Secure Workload forensic rule can watch for exactly this.
 
 **CVE-2026-105519** is visible only in the request path, so it belongs to your IIS, WAF, reverse-proxy and HTTPERR logs: cookieless `(X(` markers, `/..?` and `%2e%2e` traversal, `WebResource.axd` with unexpected access to protected pages. No host agent sees this. A server can pass every check on the host side and still be compromised through this one.
 

@@ -12,7 +12,7 @@ Installing both Microsoft updates and rebooting is the complete fix. Segmentatio
 
 ## 1. The two KEV flaws (plus the same-week HTTP.sys issue)
 
-On 8–10 December 2026 Microsoft disclosed two separate, actively exploited IIS flaws. Each ships in a **different update**. Installing only the Windows cumulative update leaves NemesIIS open. Installing only the .NET Framework update leaves CVE-2026-105519 open. You need both, then a **full reboot**. Recycling app pools or restarting IIS leaves the vulnerable DLLs loaded. CISA added both to KEV (142748 on 9 Dec, due 12 Dec; 105519 on 10 Dec, due 13 Dec 2026). Those deadlines have already passed. Both KEV entries are flagged **Forensic triage required per BOD 26-04: Yes**, so federal and FCEB operators owe a triage step, not only a patch. NemesIIS is marked known to be used in ransomware campaigns.
+On 8–10 December 2026 Microsoft disclosed two separate, actively exploited IIS flaws. Each ships in a **different update**. Installing only the Windows cumulative update leaves NemesIIS open. Installing only the .NET Framework update leaves CVE-2026-105519 open. You need both, then a **full reboot**. Microsoft states that restarting IIS or recycling application pools is not sufficient, and that a reboot is required. Both updates can be installed before a single reboot. CISA added both to KEV (142748 on 9 Dec, due 12 Dec; 105519 on 10 Dec, due 13 Dec 2026). Those deadlines have already passed. Both KEV entries are flagged **Forensic triage required per BOD 26-04: Yes**, so federal and FCEB operators owe a triage step, not only a patch. NemesIIS is marked known to be used in ransomware campaigns.
 
 | Flaw | CVE | Severity | Where it lives | Fixed by |
 |---|---|---|---|---|
